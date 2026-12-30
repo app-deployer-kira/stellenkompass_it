@@ -1,0 +1,43 @@
+name: Stellen aktualisieren
+on:
+  schedule:
+    - cron: "47 4 * * 2"   # dienstags 4:47 UTC = 5:47 Winterzeit, 6:47 Sommerzeit
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Neue Stellen holen
+        id: fetch
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: python3 update.py
+      - name: Daten sichern
+        if: steps.fetch.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stellen.js
+          git diff --cached --quiet || (git commit -m "Stellen aktualisiert" && git push)
+      - run: mkdir site && cp index.html stellen.js site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Fehler melden
+        if: steps.fetch.outcome == 'failure'
+        run: echo "::error::Die Stellensuche ist fehlgeschlagen, die Seite zeigt den letzten Stand." && exit 1
